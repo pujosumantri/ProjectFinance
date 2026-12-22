@@ -1,0 +1,61 @@
+name: Build APK Profin
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Pasang paket
+        run: npm ci
+
+      - name: Bangun aplikasi web
+        run: npm run build
+
+      - name: Siapkan proyek Android
+        run: |
+          rm -rf android
+          npx cap add android
+          node scripts/siapkan-android.mjs
+          npx cap sync android
+
+      - name: Build APK (release, ditandatangani)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../Profin-1.0.${{ github.run_number }}.apk
+
+      - name: Simpan APK sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Profin-1.0.${{ github.run_number }}
+          path: Profin-1.0.${{ github.run_number }}.apk
+
+      - name: Terbitkan di Releases (mudah diunduh dari HP)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" "Profin-1.0.${{ github.run_number }}.apk" \
+            --title "Profin 1.0.${{ github.run_number }}" \
+            --notes "APK Profin build #${{ github.run_number }}. Pasang di atas versi lama: data di HP tetap aman."
